@@ -1,0 +1,185 @@
+-- [[ VIENXOR SUPREMACY - V12 FULL ESP EDITION ]] --
+-- Features: Aimbot + Bot Detection + Box ESP + Tracer + Name ESP
+
+local Rayfield = loadstring(game:HttpGet('https://sirius.menu/rayfield'))()
+
+-- // Services
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local LocalPlayer = Players.LocalPlayer
+local Camera = workspace.CurrentCamera
+local CoreGui = game:GetService("CoreGui")
+
+-- // Global Settings
+_G.AimbotEnabled = false
+_G.WallCheck = true
+_G.TeamCheck = false 
+_G.BotDetection = true 
+_G.FOVRadius = 210
+_G.FOVVisible = false
+_G.TargetPart = "Head"
+_G.Smoothness = 2
+
+-- // ESP Settings
+_G.ESPEnabled = false
+_G.ESPBox = false
+_G.ESPTracer = false
+_G.ESPName = false
+_G.ESPColor = Color3.fromRGB(255, 255, 255)
+
+-- // FOV SYSTEM
+local ScreenGui = Instance.new("ScreenGui", CoreGui)
+local FOVFrame = Instance.new("Frame", ScreenGui)
+local UICorner = Instance.new("UICorner", FOVFrame)
+local UIStroke = Instance.new("UIStroke", FOVFrame)
+FOVFrame.AnchorPoint = Vector2.new(0.5, 0.5)
+FOVFrame.BackgroundColor3 = Color3.fromRGB(255, 0, 0)
+FOVFrame.BackgroundTransparency = 0.9
+FOVFrame.Position = UDim2.new(0.5, 0, 0.5, 0)
+FOVFrame.Visible = false
+UICorner.CornerRadius = UDim.new(1, 0)
+UIStroke.Thickness = 1.5
+UIStroke.Color = Color3.fromRGB(255, 0, 0)
+
+-- // ESP Table to store drawings
+local ESP_Table = {}
+
+local function CreateESP(Target)
+    local Box = Drawing.new("Square")
+    local Tracer = Drawing.new("Line")
+    local Name = Drawing.new("Text")
+
+    RunService.RenderStepped:Connect(function()
+        if Target and Target.Parent and Target:FindFirstChild("HumanoidRootPart") and _G.ESPEnabled then
+            local RootPart = Target.HumanoidRootPart
+            local Head = Target:FindFirstChild("Head")
+            local Pos, OnScreen = Camera:WorldToViewportPoint(RootPart.Position)
+            
+            if OnScreen then
+                -- BOX ESP
+                if _G.ESPBox then
+                    local HeadPos = Camera:WorldToViewportPoint(Head.Position + Vector3.new(0, 0.5, 0))
+                    local LegPos = Camera:WorldToViewportPoint(RootPart.Position - Vector3.new(0, 3, 0))
+                    Box.Visible = true
+                    Box.Color = _G.ESPColor
+                    Box.Thickness = 1.5
+                    Box.Size = Vector2.new(2500 / Pos.Z, HeadPos.Y - LegPos.Y)
+                    Box.Position = Vector2.new(Pos.X - Box.Size.X / 2, Pos.Y - Box.Size.Y / 2)
+                else Box.Visible = false end
+
+                -- TRACER ESP
+                if _G.ESPTracer then
+                    Tracer.Visible = true
+                    Tracer.Color = _G.ESPColor
+                    Tracer.From = Vector2.new(Camera.ViewportSize.X / 2, Camera.ViewportSize.Y)
+                    Tracer.To = Vector2.new(Pos.X, Pos.Y)
+                    Tracer.Thickness = 1
+                else Tracer.Visible = false end
+
+                -- NAME ESP
+                if _G.ESPName then
+                    Name.Visible = true
+                    Name.Text = Target.Name
+                    Name.Size = 16
+                    Name.Center = true
+                    Name.Outline = true
+                    Name.Color = Color3.fromRGB(255, 255, 255)
+                    Name.Position = Vector2.new(Pos.X, Pos.Y - (Box.Size.Y / 2) - 20)
+                else Name.Visible = false end
+            else
+                Box.Visible = false
+                Tracer.Visible = false
+                Name.Visible = false
+            end
+        else
+            Box.Visible = false
+            Tracer.Visible = false
+            Name.Visible = false
+        end
+    end)
+end
+
+-- Scan for existing and new targets
+local function UpdateESP()
+    for _, v in pairs(workspace:GetDescendants()) do
+        if v:IsA("Humanoid") and v.Parent ~= LocalPlayer.Character then
+            CreateESP(v.Parent)
+        end
+    end
+end
+UpdateESP()
+
+-- // AIMBOT LOGIC (V10 Stable)
+local function IsVisible(TargetPart)
+    if not _G.WallCheck then return true end
+    local CastPoints = {TargetPart.Position}
+    local ObscuringParts = Camera:GetPartsObscuringTarget(CastPoints, {LocalPlayer.Character, TargetPart.Parent})
+    return #ObscuringParts == 0
+end
+
+local function GetClosestTarget()
+    local Target = nil
+    local MaxDistance = math.huge
+    local CenterScreen = Vector2.new(Camera.ViewportSize.X / 2, Camera.ViewportSize.Y / 2)
+    local SearchArea = _G.BotDetection and workspace:GetDescendants() or Players:GetPlayers()
+
+    for _, v in pairs(SearchArea) do
+        local Character = v
+        local IsAPlayer = false
+        if v:IsA("Player") then Character = v.Character IsAPlayer = true end
+
+        if Character and Character:IsA("Model") and Character ~= LocalPlayer.Character then
+            local Hum = Character:FindFirstChildOfClass("Humanoid")
+            local Part = Character:FindFirstChild(_G.TargetPart) or Character:FindFirstChild("HumanoidRootPart")
+
+            if Hum and Hum.Health > 0 and Part then
+                if IsAPlayer and _G.TeamCheck and v.Team == LocalPlayer.Team then continue end
+                local Pos, OnScreen = Camera:WorldToViewportPoint(Part.Position)
+                if OnScreen then
+                    local ScreenDist = (Vector2.new(Pos.X, Pos.Y) - CenterScreen).Magnitude
+                    if ScreenDist <= _G.FOVRadius and IsVisible(Part) then
+                        local WorldDist = (LocalPlayer.Character.HumanoidRootPart.Position - Part.Position).Magnitude
+                        if WorldDist < MaxDistance then MaxDistance = WorldDist Target = Part end
+                    end
+                end
+            end
+        end
+    end
+    return Target
+end
+
+RunService.RenderStepped:Connect(function()
+    FOVFrame.Visible = _G.FOVVisible
+    FOVFrame.Size = UDim2.new(0, _G.FOVRadius * 2, 0, _G.FOVRadius * 2)
+    if _G.AimbotEnabled then
+        local T = GetClosestTarget()
+        if T then Camera.CFrame = Camera.CFrame:Lerp(CFrame.new(Camera.CFrame.Position, T.Position), 1/_G.Smoothness) end
+    end
+end)
+
+-- // RAYFIELD GUI
+local Window = Rayfield:CreateWindow({Name = "Vienxor Elite V12", LoadingTitle = "ESP & Aimbot System", LoadingSubtitle = "by **@Vienxor**"})
+
+local CombatTab = Window:CreateTab("Combat", 4483362458)
+CombatTab:CreateToggle({Name = "Enable Aimbot", CurrentValue = false, Callback = function(v) _G.AimbotEnabled = v end})
+CombatTab:CreateToggle({Name = "Bot Detection", CurrentValue = true, Callback = function(v) _G.BotDetection = v end})
+CombatTab:CreateSlider({Name = "Smoothness", Range = {1, 20}, Increment = 1, CurrentValue = 2, Callback = function(v) _G.Smoothness = v end})
+CombatTab:CreateSlider({Name = "FOV Radius", Range = {50, 800}, Increment = 10, CurrentValue = 210, Callback = function(v) _G.FOVRadius = v end})
+
+local VisualsTab = Window:CreateTab("Visuals", 4483362458)
+VisualsTab:CreateSection("ESP Settings")
+VisualsTab:CreateToggle({Name = "Master ESP", CurrentValue = false, Callback = function(v) _G.ESPEnabled = v end})
+VisualsTab:CreateToggle({Name = "Box ESP", CurrentValue = false, Callback = function(v) _G.ESPBox = v end})
+VisualsTab:CreateToggle({Name = "Tracer ESP (Line)", CurrentValue = false, Callback = function(v) _G.ESPTracer = v end})
+VisualsTab:CreateToggle({Name = "Name ESP", CurrentValue = false, Callback = function(v) _G.ESPName = v end})
+VisualsTab:CreateColorPicker({Name = "ESP Color", Color = Color3.fromRGB(255, 255, 255), Callback = function(v) _G.ESPColor = v end})
+
+VisualsTab:CreateSection("FOV Settings")
+VisualsTab:CreateToggle({Name = "Show FOV Circle", CurrentValue = false, Callback = function(v) _G.FOVVisible = v end})
+
+-- // NOTIFICATIONS
+Rayfield:Notify({Title = "SYSTEM STATUS", Content = "EXECUTE SUCCESSFUL!", Duration = 3})
+task.wait(3.2)
+Rayfield:Notify({Title = "CREDITS", Content = "MADE BY VIENXOR", Duration = 5})
+
+print("Vienxor Elite V12 - Full ESP Loaded @Vienxor")
